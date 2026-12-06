@@ -1,7 +1,7 @@
 import AppKit
 
 enum Tool: Int {
-    case callout = 0, highlight, pen, redact, pan
+    case callout = 0, highlight, pen, redact, pan, laser, spotlight
 }
 
 /// Transparent view above the page and callouts. It captures boxes, pen strokes and clicks,
@@ -14,7 +14,24 @@ final class InteractionView: NSView {
         didSet {
             needsDisplay = true
             window?.invalidateCursorRects(for: self)
+            if tool != .laser { controller?.hidePointer() }
         }
+    }
+
+    private var tracking: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                               owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
+    }
+    override func mouseMoved(with event: NSEvent) {
+        if tool == .laser { controller?.handlePointer(at: convert(event.locationInWindow, from: nil)) }
+    }
+    override func mouseExited(with event: NSEvent) {
+        if tool == .laser { controller?.hidePointer() }
     }
 
     private var start: NSPoint?
@@ -36,7 +53,8 @@ final class InteractionView: NSView {
     }
 
     override func resetCursorRects() {
-        if tool != .pan { addCursorRect(bounds, cursor: .crosshair) }
+        if tool == .laser { addCursorRect(bounds, cursor: .pointingHand) }
+        else if tool != .pan { addCursorRect(bounds, cursor: .crosshair) }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -49,6 +67,7 @@ final class InteractionView: NSView {
     override func mouseDragged(with event: NSEvent) {
         current = convert(event.locationInWindow, from: nil)
         if tool == .pen { points.append(current!) }
+        if tool == .laser { controller?.handlePointer(at: current!); return }
         needsDisplay = true
     }
 
@@ -63,6 +82,8 @@ final class InteractionView: NSView {
         let moved = hypot(end.x - s.x, end.y - s.y) > 5
         if !moved || tool == .pan {
             controller?.handleClick(at: end)
+        } else if tool == .laser {
+            controller?.handlePointer(at: end)
         } else if tool == .pen {
             controller?.handleStroke(stroke)
         } else {
@@ -93,6 +114,7 @@ final class InteractionView: NSView {
         switch tool {
         case .highlight: NSColor.systemYellow.withAlphaComponent(0.35).setFill(); r.fill()
         case .redact: NSColor.black.withAlphaComponent(0.7).setFill(); r.fill()
+        case .laser: return
         default: break
         }
         let path = NSBezierPath(rect: r.insetBy(dx: 1, dy: 1))
