@@ -112,10 +112,18 @@ enum UITest {
                 dragRect(CGPoint(x: t.maxX - t.width * 0.3, y: t.minY + 8), CGPoint(x: t.maxX - 8, y: t.minY + t.height * 0.4)) }),
         (0.3, { check(annotationCount() == 3, "redaction box added")
                 snap("ui5_marks_on_callouts.png")
+                c.setLabel("State's Ex. 12")
                 c.toggleJuryDisplay(nil) }),
         (0.8, { let j = JuryDisplayController.shared
                 check(j != nil, "jury display opened")
                 check(j?.source === c, "jury display follows this exhibit")
+                check(j?.isHeld == true, "exhibit not yet admitted is held off the jury screen")
+                check(Courtroom.isKeepingAwake, "Mac kept awake while the jury display is open")
+                c.markAdmitted(nil) }),
+        (0.3, { let j = JuryDisplayController.shared
+                check(j?.isHeld == false, "marking it admitted shows it to the jury")
+                check(j?.stage.stampText == "State's Ex. 12  ·  p. 1 of 2", "jury display shows the exhibit stamp")
+                check(c.stage.stampText == j?.stage.stampText, "presenter shows the same stamp")
                 check((j?.stage.overlay.items.count ?? 0) == 2, "jury display shows both callouts")
                 check(Updater.shared.isPresenting, "updater treats an open jury display as presenting (no checks or installs)")
                 say("jury window: external=\(j?.isExternal ?? false) frame=\(j?.window?.frame ?? .zero) visible=\(j?.window?.isVisible ?? false)")
@@ -141,11 +149,139 @@ enum UITest {
         (0.3, { say("(⌘Z goes through the menu; marks on page 1 now: \(c.pdfDocument?.page(at: 0)?.annotations.count ?? -1))")
                 key("\u{F702}", code: 123) }),
         (0.5, { check(c.pdfDocument?.index(for: c.pdfView.currentPage!) == 0, "← key back to page 1")
+                key("l", code: 37) }),
+        // Laser pointer
+        (0.2, { check(c.tool == .laser, "L key selects the laser pointer")
+                drag((0...6).map { k in CGPoint(x: b.midX - 120 + CGFloat(k) * 40, y: b.midY + 80) }) }),
+        (0.3, { check(c.stage.isPointerVisible, "laser dot shows on the presenter screen")
+                check(JuryDisplayController.shared?.stage.isPointerVisible == true, "laser dot shows on the jury screen")
+                key("s", code: 1) }),
+        // Spotlight
+        (0.2, { check(c.tool == .spotlight, "S key selects Spotlight")
+                check(JuryDisplayController.shared?.stage.isPointerVisible == false, "laser dot goes away with another tool")
+                dragRect(CGPoint(x: b.midX - 250, y: b.midY + 40), CGPoint(x: b.midX + 250, y: b.midY + 110)) }),
+        (0.3, { check(c.spotlight != nil, "drag made a spotlight band")
+                check(JuryDisplayController.shared?.stage.spotlight != nil, "jury sees the spotlight")
+                snapWindow("ui9_spotlight.png")
+                click(CGPoint(x: b.midX, y: b.minY + 20)) }),
+        (0.3, { check(c.spotlight == nil && JuryDisplayController.shared?.stage.spotlight == nil, "click clears the spotlight")
+                key("c", code: 8)
+                check(c.find("10:42") == 2, "search finds the phrase on both pages")
+                window(c).makeFirstResponder(c.interactionView) }),
+        (0.2, { key("\r", code: 36) }),
+        (0.7, { check(c.stage.overlay.items.count == 1, "Return made a callout on the found line")
+                check(JuryDisplayController.shared?.stage.overlay.items.count == 1, "jury sees the search callout")
+                snap("ui10_search_callout.png")
+                c.saveCalloutStep(nil)
+                check(c.info.steps.count == 1, "callout saved as step 1")
+                key("\u{1b}", code: 53) }),
+        (0.6, { key("\u{F703}", code: 124) }),
+        (0.6, { check(c.pdfDocument?.index(for: c.pdfView.currentPage!) == 1, "on page 2 for the second step")
+                dragRect(CGPoint(x: b.midX - 120, y: b.midY - 80), CGPoint(x: b.midX + 120, y: b.midY + 80)) }),
+        (0.7, { c.saveCalloutStep(nil)
+                check(c.info.steps.count == 2, "callout saved as step 2")
+                key("\u{1b}", code: 53) }),
+        (0.6, { key("[", code: 33) }),
+        (0.8, { check(c.stepIndex == 0 && c.pdfDocument?.index(for: c.pdfView.currentPage!) == 0, "[ key went back to step 1 on page 1")
+                check(c.stage.overlay.items.count == 1, "step 1 callout is showing")
+                check(JuryDisplayController.shared?.stage.pdfView.currentPage === c.pdfView.currentPage, "jury followed the step")
+                key("]", code: 30) }),
+        (0.8, { check(c.stepIndex == 1 && c.pdfDocument?.index(for: c.pdfView.currentPage!) == 1, "] key went to step 2 on page 2")
+                check(c.stage.overlay.items.count == 1, "step 2 callout is showing")
+                key("\u{1b}", code: 53) }),
+        // Side by side: pin page 2 on the left, go back to page 1 on the right
+        (0.6, { c.toggleSideBySide(nil)
+                key("\u{F702}", code: 123) }),
+        (0.6, { let j = JuryDisplayController.shared
+                check(j?.isSideBySide == true, "side by side is on")
+                check(j?.pinnedPage === c.pdfDocument?.page(at: 1), "page 2 pinned on the left")
+                check(j?.stage.pdfView.currentPage === c.pdfDocument?.page(at: 0), "page 1 live on the right")
+                check((j?.pinnedStage.frame.maxX ?? 1) <= (j?.stage.frame.minX ?? 0), "the two halves sit side by side")
+                say("side by side: left=\(j?.pinnedStage.frame ?? .zero) right=\(j?.stage.frame ?? .zero)")
+                c.toggleSideBySide(nil) }),
+        (0.3, { check(JuryDisplayController.shared?.isSideBySide == false, "side by side turned off")
+                c.setStatus(.notAdmitted) }),
+        (0.2, { check(JuryDisplayController.shared?.isHeld == true, "un-admitting holds it again")
+                c.setStatus(.admitted)
                 c.toggleJuryDisplay(nil) }),
         (0.3, { check(JuryDisplayController.shared == nil, "jury display closed")
+                check(!Courtroom.isKeepingAwake, "Mac allowed to sleep again")
                 check(!Updater.shared.isPresenting, "updater sees presenting has ended")
-                updaterChecks() }),
+                featureChecks()
+                updaterChecks()
+                openPhoto() }),
+        (0.8, { photoChecks() }),
     ]
+
+    static func window(_ c: DocumentWindowController) -> NSWindow { c.window! }
+
+    /// Snapshot of the whole window content (includes spotlight and stamp layers).
+    static func snapWindow(_ name: String) {
+        guard let v = c.window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: out.appendingPathComponent(name)) }
+    }
+
+    /// Redaction by text, the redaction warning's trigger, flattened stamp, and the exhibit list.
+    static func featureChecks() {
+        let before = c.redactionCount
+        let n = c.redactAll(matching: "10:42")
+        check(n == 2 && c.redactionCount == before + 2, "redact by text boxed both occurrences")
+        check(c.redactionCount > 0, "a marked copy would trigger the redaction warning")
+        guard let doc = c.pdfDocument else { return }
+        func darkPixelsBottomRight(_ d: PDFDocument?) -> Int {
+            guard let page = d?.page(at: 0) else { return -1 }
+            let size = page.bounds(for: .cropBox).size
+            let w = Int(size.width), h = Int(size.height)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return -1 }
+            ctx.setFillColor(NSColor.white.cgColor)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            page.draw(with: .cropBox, to: ctx)
+            guard let px = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return -1 }
+            var count = 0
+            for y in 0..<Int(Double(h) * 0.12) {          // CG memory row 0 is the top; flip
+                let row = h - 1 - y
+                for x in Int(Double(w) * 0.5)..<w {
+                    let i = row * w * 4 + x * 4
+                    if px[i] < 90 && px[i + 1] < 90 && px[i + 2] < 90 { count += 1 }
+                }
+            }
+            return count
+        }
+        let plain = DocumentWindowController.flattened(doc, box: .cropBox, dpi: 72)
+        let stamped = DocumentWindowController.flattened(doc, box: .cropBox, dpi: 72, stampLabel: "State's Ex. 12")
+        let a = darkPixelsBottomRight(plain), z = darkPixelsBottomRight(stamped)
+        say("stamp pixels: plain=\(a) stamped=\(z)")
+        check(stamped?.pageCount == 2 && z > a + 30, "flattened copy has the exhibit stamp burned in")
+        ExhibitListPanel.shared.show()
+        check(ExhibitListPanel.shared.rows.count == 1 && ExhibitListPanel.shared.table.numberOfRows == 1, "exhibit list shows the open exhibit")
+        ExhibitListPanel.shared.close()
+        check(Updater.requirement(team: "ABCDE12345").hasSuffix("= \"ABCDE12345\""), "updater requires your Developer ID team once signed")
+    }
+
+    static var photoController: DocumentWindowController?
+    static func openPhoto() {
+        let url = out.appendingPathComponent("sample-photo.png")
+        let img = NSImage(size: NSSize(width: 800, height: 600), flipped: false) { r in
+            NSColor.systemTeal.setFill(); r.fill()
+            "SAMPLE PHOTO".draw(at: NSPoint(x: 260, y: 290), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 40)])
+            return true
+        }
+        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: url) }
+        photoController = (NSApp.delegate as? AppDelegate)?.newWindow(url: url)
+    }
+    static func photoChecks() {
+        let p = photoController
+        let size = p?.pdfDocument?.page(at: 0)?.bounds(for: .cropBox).size ?? .zero
+        check(p?.pdfDocument?.pageCount == 1, "a photo opens as a one-page exhibit")
+        check(abs(size.width / max(size.height, 1) - 800.0 / 600.0) < 0.01, "photo keeps its shape")
+        check(ExhibitListPanel.shared.rows.count == 2 || { ExhibitListPanel.shared.reload(); return ExhibitListPanel.shared.rows.count == 2 }(),
+              "exhibit list includes the photo")
+        p?.window?.close()
+    }
 
     /// Offline checks of the updater's decisions (no network, nothing installed).
     static func updaterChecks() {

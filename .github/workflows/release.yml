@@ -12,10 +12,45 @@ permissions:
 jobs:
   release:
     runs-on: macos-latest
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
     steps:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
+    # Developer ID signing and notarization run only when these repository secrets exist:
+    #   MACOS_CERT_P12_BASE64  base64 of your "Developer ID Application" certificate exported as .p12
+    #   MACOS_CERT_PASSWORD    the password you gave that .p12
+    #   APPLE_ID               your Apple ID email
+    #   APPLE_TEAM_ID          your 10-character team ID
+    #   APPLE_APP_PASSWORD     an app-specific password for that Apple ID (appleid.apple.com)
+    # Without them the release is ad-hoc signed, as before.
+    - name: Import Developer ID certificate
+      env:
+        P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+        P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        APPLE_ID: ${{ secrets.APPLE_ID }}
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      if: env.HAS_CERT == 'true'
+      run: |
+        KC="$RUNNER_TEMP/signing.keychain-db"
+        KC_PW="$(uuidgen)"
+        echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+        security create-keychain -p "$KC_PW" "$KC"
+        security set-keychain-settings -lut 21600 "$KC"
+        security unlock-keychain -p "$KC_PW" "$KC"
+        security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC"
+        security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+        rm "$RUNNER_TEMP/cert.p12"
+        IDENTITY="$(security find-identity -v -p codesigning "$KC" | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"/\1/')"
+        echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+        if [ -n "$APPLE_ID" ]; then
+          xcrun notarytool store-credentials exhibit-callout --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --keychain "$KC"
+          echo "NOTARY_PROFILE=exhibit-callout" >> "$GITHUB_ENV"
+          echo "NOTARY_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+        fi
     - name: Build universal app
       run: VERSION="${GITHUB_REF_NAME#v}" UNIVERSAL=1 ./build.sh
     - name: Headless self-test with the synthetic sample

@@ -1,5 +1,17 @@
 import AppKit
 import PDFKit
+import QuartzCore
+
+/// A view whose layer we draw into directly; it never takes the mouse.
+final class LayerHostView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        layer = CALayer()
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
 
 /// A callout defined in page space, so the presenter and jury screens can each draw it at their own size.
 struct CalloutSpec {
@@ -15,6 +27,19 @@ final class StageView: NSView {
     /// When false (jury display), the stage ignores the mouse entirely.
     var acceptsMouse = true
 
+    /// Dims everything but one band of the page (below the callout overlay).
+    private let spotlightView = LayerHostView()
+    private let spotlightLayer = CAShapeLayer()
+    /// Above everything: the exhibit stamp and the laser pointer.
+    private let topView = LayerHostView()
+    private let stampLayer = CATextLayer()
+    let pointerLayer = CALayer()
+
+    /// "State's Ex. 12 · p. 3", shown bottom right on this stage. Nil hides it.
+    var stampText: String? { didSet { layoutStamp() } }
+    /// The spotlighted band, in page space.
+    var spotlight: CalloutSpec? { didSet { layoutSpotlight() } }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         pdfView.displayMode = .singlePage
@@ -24,13 +49,102 @@ final class StageView: NSView {
         pdfView.backgroundColor = .black
         pdfView.pageShadowsEnabled = false
         overlay.isHidden = true
-        for v in [pdfView, overlay] as [NSView] {
+        for v in [pdfView, spotlightView, overlay, topView] as [NSView] {
             v.frame = bounds
             v.autoresizingMask = [.width, .height]
             addSubview(v)
         }
+        let none: [String: CAAction] = ["position": NSNull(), "bounds": NSNull(), "path": NSNull(),
+                                        "hidden": NSNull(), "string": NSNull(), "frame": NSNull()]
+        spotlightLayer.fillRule = .evenOdd
+        spotlightLayer.fillColor = NSColor.black.withAlphaComponent(0.72).cgColor
+        spotlightLayer.isHidden = true
+        spotlightLayer.actions = none
+        spotlightView.layer?.addSublayer(spotlightLayer)
+
+        stampLayer.isHidden = true
+        stampLayer.actions = none
+        stampLayer.backgroundColor = NSColor.white.cgColor
+        stampLayer.foregroundColor = NSColor.black.cgColor
+        stampLayer.borderColor = NSColor.black.cgColor
+        stampLayer.borderWidth = 1.5
+        stampLayer.cornerRadius = 4
+        stampLayer.alignmentMode = .center
+        stampLayer.contentsScale = 2
+        topView.layer?.addSublayer(stampLayer)
+
+        pointerLayer.isHidden = true
+        pointerLayer.actions = none
+        pointerLayer.bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
+        pointerLayer.cornerRadius = 9
+        pointerLayer.backgroundColor = NSColor(red: 1, green: 0.1, blue: 0.1, alpha: 0.95).cgColor
+        pointerLayer.shadowColor = NSColor.red.cgColor
+        pointerLayer.shadowOpacity = 1
+        pointerLayer.shadowRadius = 10
+        pointerLayer.shadowOffset = .zero
+        topView.layer?.addSublayer(pointerLayer)
+
+        NotificationCenter.default.addObserver(self, selector: #selector(viewMoved), name: .PDFViewScaleChanged, object: pdfView)
+        NotificationCenter.default.addObserver(self, selector: #selector(viewMoved), name: .PDFViewPageChanged, object: pdfView)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        layoutStamp()
+        layoutSpotlight()
+    }
+
+    @objc private func viewMoved() { layoutSpotlight() }
+
+    // MARK: - Stamp, spotlight, pointer
+
+    private func layoutStamp() {
+        guard let text = stampText, !text.isEmpty else { stampLayer.isHidden = true; return }
+        let fontSize = max(13, min(bounds.width, bounds.height) * 0.028)
+        let font = NSFont.boldSystemFont(ofSize: fontSize)
+        stampLayer.font = font
+        stampLayer.fontSize = fontSize
+        stampLayer.string = text
+        stampLayer.contentsScale = window?.backingScaleFactor ?? 2
+        let w = (text as NSString).size(withAttributes: [.font: font]).width + fontSize * 1.2
+        let h = fontSize * 1.55
+        let m = fontSize * 0.8
+        stampLayer.frame = CGRect(x: bounds.maxX - m - w, y: m, width: w, height: h)
+        stampLayer.isHidden = false
+    }
+
+    private func layoutSpotlight() {
+        guard let s = spotlight, pdfView.document != nil else { spotlightLayer.isHidden = true; return }
+        let r = convert(pdfView.convert(s.pageRect, from: s.page), from: pdfView)
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        path.addRect(r)
+        spotlightLayer.frame = bounds
+        spotlightLayer.path = path
+        spotlightLayer.isHidden = false
+    }
+
+    /// Where a point on a page (page space) appears on this stage right now, following callouts.
+    func stagePoint(page: PDFPage, pagePoint: CGPoint) -> CGPoint {
+        let q = overlay.convert(pdfView.convert(pagePoint, from: page), from: pdfView)
+        guard overlay.isShowing else { return convert(q, from: overlay) }
+        for (i, item) in overlay.items.enumerated() where i < specs.count {
+            guard specs[i].page === page, specs[i].pageRect.contains(pagePoint) else { continue }
+            let t = item.target, src = item.source
+            let x = t.minX + (q.x - src.minX) * t.width / max(src.width, 0.001)
+            let y = t.minY + (q.y - src.minY) * t.height / max(src.height, 0.001)
+            return convert(CGPoint(x: x, y: y), from: overlay)
+        }
+        return convert(overlay.scaledPoint(q), from: overlay)
+    }
+
+    func showPointer(page: PDFPage, at pagePoint: CGPoint) {
+        pointerLayer.position = stagePoint(page: page, pagePoint: pagePoint)
+        pointerLayer.isHidden = false
+    }
+    func hidePointer() { pointerLayer.isHidden = true }
+    var isPointerVisible: Bool { !pointerLayer.isHidden }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         acceptsMouse ? super.hitTest(point) : nil

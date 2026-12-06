@@ -186,6 +186,31 @@ final class Updater: NSObject {
         return x.lexicographicallyPrecedes(y) == false && x != y
     }
 
+    // MARK: signing
+
+    /// The Apple team that must have signed an update: ECUpdateTeamID in Info.plist if set,
+    /// otherwise the team that signed this copy of the app. Nil while the app is only ad-hoc signed.
+    var expectedTeamID: String? {
+        if let t = Bundle.main.object(forInfoDictionaryKey: "ECUpdateTeamID") as? String, !t.isEmpty { return t }
+        return Self.runningTeamID
+    }
+
+    static var runningTeamID: String? {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any] else { return nil }
+        return dict[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    /// Code requirement: signed through Apple's Developer ID chain by this team.
+    static func requirement(team: String) -> String {
+        "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"\(team)\""
+    }
+
     // MARK: download + verify
 
     private var updatesDir: URL {
@@ -229,6 +254,11 @@ final class Updater: NSObject {
         guard info["CFBundleShortVersionString"] as? String == release.version else { throw UpdateError.badBundle("version inside the app doesn’t match the release") }
         do { try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]) }
         catch { throw UpdateError.badBundle("code signature check failed") }
+        // Once the app is signed with a Developer ID, only accept updates signed by the same team.
+        if let team = expectedTeamID {
+            do { try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=" + Self.requirement(team: team), app.path]) }
+            catch { throw UpdateError.badBundle("it isn’t signed with your Developer ID (team \(team))") }
+        }
         // Downloaded by this app, not a browser, so no quarantine flag is expected; remove one anyway.
         _ = try? await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
         return app

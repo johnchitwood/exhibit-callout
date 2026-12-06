@@ -54,7 +54,12 @@ final class CalloutOverlayView: NSView {
         let c = center, s = Self.backgroundScale
         return CGPoint(x: c.x + (p.x - c.x) / s, y: c.y + (p.y - c.y) / s)
     }
-    private func scaledRect(_ r: CGRect) -> CGRect {
+    /// Undimmed-page point to where it sits on the shrunken background.
+    func scaledPoint(_ p: CGPoint) -> CGPoint {
+        let c = center, s = Self.backgroundScale
+        return CGPoint(x: c.x + (p.x - c.x) * s, y: c.y + (p.y - c.y) * s)
+    }
+    func scaledRect(_ r: CGRect) -> CGRect {
         let c = center, s = Self.backgroundScale
         return CGRect(x: c.x + (r.minX - c.x) * s, y: c.y + (r.minY - c.y) * s,
                       width: r.width * s, height: r.height * s)
