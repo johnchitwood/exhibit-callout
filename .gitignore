@@ -1,0 +1,7 @@
+.build/
+build/
+test-results/
+.DS_Store
+*.pdf
+!samples/*.pdf
+.swiftpm/
