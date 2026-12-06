@@ -13,6 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if controllers.isEmpty { newWindow(url: nil) }
         NSApp.activate(ignoringOtherApps: true)
+        Updater.shared.start()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Updater.shared.installOnQuitIfReady()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -71,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appMenu = submenu("Exhibit Callout")
         add(appMenu, "About Exhibit Callout", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")
+        add(appMenu, "Check for Updates…", #selector(Updater.checkForUpdates(_:)), "", target: Updater.shared)
+        add(appMenu, "Update Settings…", #selector(Updater.showSettings(_:)), "", target: Updater.shared)
         appMenu.addItem(.separator())
         add(appMenu, "Hide Exhibit Callout", #selector(NSApplication.hide(_:)), "h")
         add(appMenu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])

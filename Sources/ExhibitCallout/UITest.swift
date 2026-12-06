@@ -117,6 +117,7 @@ enum UITest {
                 check(j != nil, "jury display opened")
                 check(j?.source === c, "jury display follows this exhibit")
                 check((j?.stage.overlay.items.count ?? 0) == 2, "jury display shows both callouts")
+                check(Updater.shared.isPresenting, "updater treats an open jury display as presenting (no checks or installs)")
                 say("jury window: external=\(j?.isExternal ?? false) frame=\(j?.window?.frame ?? .zero) visible=\(j?.window?.isVisible ?? false)")
                 key("b", code: 11) }),
         (0.2, { check(JuryDisplayController.shared?.isBlank == true, "B key blanks the jury screen")
@@ -141,8 +142,28 @@ enum UITest {
                 key("\u{F702}", code: 123) }),
         (0.5, { check(c.pdfDocument?.index(for: c.pdfView.currentPage!) == 0, "← key back to page 1")
                 c.toggleJuryDisplay(nil) }),
-        (0.3, { check(JuryDisplayController.shared == nil, "jury display closed") }),
+        (0.3, { check(JuryDisplayController.shared == nil, "jury display closed")
+                check(!Updater.shared.isPresenting, "updater sees presenting has ended")
+                updaterChecks() }),
     ]
+
+    /// Offline checks of the updater's decisions (no network, nothing installed).
+    static func updaterChecks() {
+        check(Updater.shared.state == .idle, "updater stays idle in test mode (no background check)")
+        check(Updater.isNewer("1.10.0", than: "1.9.3") && Updater.isNewer("1.0.1", than: "1.0")
+              && !Updater.isNewer("1.0", than: "1.0.0") && !Updater.isNewer("0.9", than: "1.0"), "updater version comparison")
+        let json = #"""
+        {"tag_name":"v1.2.0","draft":false,"prerelease":false,"body":"notes","html_url":"https://github.com/x/y/releases/tag/v1.2.0",
+         "assets":[{"name":"ExhibitCallout-1.2.0.zip.sha256","url":"https://api.github.com/repos/x/y/releases/assets/2"},
+                   {"name":"ExhibitCallout-1.2.0.zip","url":"https://api.github.com/repos/x/y/releases/assets/1"}]}
+        """#
+        let r = Updater.parseRelease(Data(json.utf8))
+        check(r?.version == "1.2.0" && r?.zipAssetURL.lastPathComponent == "1" && r?.sha256AssetURL?.lastPathComponent == "2",
+              "updater picks the app zip and checksum from a release")
+        let pre = json.replacingOccurrences(of: "\"prerelease\":false", with: "\"prerelease\":true")
+        check(Updater.parseRelease(Data(pre.utf8)) == nil, "updater ignores pre-releases")
+        check(Updater.shared.menuTitle == "Check for Updates…", "app menu offers Check for Updates")
+    }
 
     static func finish() {
         say(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")

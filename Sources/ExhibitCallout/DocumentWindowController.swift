@@ -64,6 +64,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
                                                name: .PDFViewPageChanged, object: pdfView)
         NotificationCenter.default.addObserver(self, selector: #selector(updatePageLabel),
                                                name: .juryStateChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(updatePageLabel),
+                                               name: .updaterStateChanged, object: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -473,6 +475,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         if let j = JuryDisplayController.shared {
             let state = j.source !== self ? "other tab" : (j.isBlank ? "BLANK" : "LIVE")
             text += (text.isEmpty ? "" : "   ·   ") + "Jury: \(state)"
+        } else if let note = Updater.shared.statusNote {
+            // Presenter's window only, and never while the jury display is up.
+            text += (text.isEmpty ? "" : "   ·   ") + note
         }
         pageLabel.stringValue = text
     }
