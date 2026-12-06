@@ -13,7 +13,6 @@
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>ECUpdateRepository</key><string>johnchitwood/exhibit-callout</string>
-    <key>ECUpdateTeamID</key><string></string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>CFBundleDocumentTypes</key>
     <array>

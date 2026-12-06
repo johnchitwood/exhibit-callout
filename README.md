@@ -57,11 +57,6 @@ Because this repository is private, the app needs a GitHub token to see releases
 
 The app must live somewhere it can replace itself, such as /Applications.
 
-### Developer ID signing (recommended)
-Until the app is signed with an Apple Developer ID, the updater can check that a download is intact but not who built it. Once you sign it, the updater only accepts updates signed by the same team (or the team in `ECUpdateTeamID` in Info.plist).
-- On your Mac: `SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=exhibit-callout ./build.sh` (create the notary profile once with `xcrun notarytool store-credentials exhibit-callout --apple-id you@example.com --team-id TEAMID`).
-- For releases: add the repository secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (see `.github/workflows/release.yml`). Without them, releases stay ad-hoc signed.
-
 ### Publishing a release
     git tag v1.1.0 && git push origin v1.1.0
 The Release workflow builds a universal app stamped with that version, runs the headless self-test on the synthetic sample, and publishes `ExhibitCallout-1.1.0.zip` plus its `.sha256`.

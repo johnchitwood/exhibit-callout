@@ -258,7 +258,6 @@ enum UITest {
         ExhibitListPanel.shared.show()
         check(ExhibitListPanel.shared.rows.count == 1 && ExhibitListPanel.shared.table.numberOfRows == 1, "exhibit list shows the open exhibit")
         ExhibitListPanel.shared.close()
-        check(Updater.requirement(team: "ABCDE12345").hasSuffix("= \"ABCDE12345\""), "updater requires your Developer ID team once signed")
     }
 
     static var photoController: DocumentWindowController?
