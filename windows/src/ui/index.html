@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:">
+<title>Exhibit Callout</title>
+<link rel="stylesheet" href="stage.css"><link rel="stylesheet" href="app.css">
+<script src="../../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
+<script type="module" src="app.js"></script></head>
+<body>
+<div id="bar">
+  <button data-cmd="open" title="Open exhibits (Ctrl+O)">Open</button>
+  <div class="seg" id="tools">
+    <button data-tool="callout" title="Callout: drag a box (C)">Callout</button><button data-tool="highlight" title="Highlight (H)">Highlight</button><button data-tool="pen" title="Draw (D)">Draw</button><button data-tool="redact" title="Redact (R)">Redact</button><button data-tool="pan" title="Pan and zoom (P)">Pan</button><button data-tool="laser" title="Laser pointer (L)">Laser</button><button data-tool="spotlight" title="Spotlight (S)">Spotlight</button>
+  </div>
+  <div class="seg"><button data-cmd="prev" title="Previous page (Left arrow)" aria-label="Previous page">&#9664;</button><button data-cmd="next" title="Next page (Right arrow)" aria-label="Next page">&#9654;</button></div>
+  <input id="search" type="search" placeholder="Find (Ctrl+F)" spellcheck="false">
+  <div id="status"></div>
+  <button id="blank" data-cmd="blank" title="Blank or unblank the jury screen (B)">Blank</button>
+  <button id="jury" data-cmd="jury" title="Show or hide the jury display (Ctrl+Shift+J)">Jury display</button>
+</div>
+<div id="tabs" role="tablist"></div>
+<div id="main">
+  <div id="thumbs" hidden></div>
+  <div id="stagewrap"><canvas id="ink"></canvas><div id="empty"><h1>Drop exhibits here</h1><p>PDFs or photos. Or press Ctrl+O.</p></div></div>
+  <div id="list" hidden><h2>Exhibit list</h2><div id="rows"></div><label><input type="checkbox" id="require"> Keep exhibits that aren’t admitted off the jury screen</label></div>
+</div>
+<dialog id="dlg"><form method="dialog"><h2></h2><p></p><input><div class="btns"></div></form></dialog>
+</body></html>

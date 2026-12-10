@@ -2,6 +2,8 @@
 
 A small Mac app for presenting PDF exhibits at trial. Draw a box over part of a page and that area zooms forward. The page shrinks and dims behind it. Click anywhere or press Esc and it flies back into place.
 
+**On a PC:** the Windows version is in [`windows/`](windows/README.md).
+
 ## Controls
 | Action | How |
 |---|---|

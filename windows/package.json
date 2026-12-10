@@ -1,0 +1,55 @@
+{
+  "name": "exhibit-callout",
+  "productName": "Exhibit Callout",
+  "version": "1.0.0",
+  "description": "Present PDF exhibits at trial with callouts",
+  "author": "Chitwood Law, PLLC",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "test/run.sh",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "libheif-js": "1.23.7",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "utif2": "4.1.0"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "mn.chitwoodlaw.exhibitcallout.windows",
+    "electronVersion": "45.7.0",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/*.d.mts",
+      "!node_modules/pdfjs-dist/{legacy,image_decoders,types}/**",
+      "!node_modules/pdf-lib/{src,es,cjs,ts3.4}/**"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "artifactName": "Exhibit-Callout-${version}-Windows.${ext}",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Exhibit-Callout-Setup-${version}.${ext}",
+      "shortcutName": "Exhibit Callout"
+    }
+  }
+}
